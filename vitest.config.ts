@@ -1,5 +1,5 @@
 import sharedConfig from '@teo-garcia/vitest-config-shared/next'
-import { defineConfig, mergeConfig } from 'vitest/config'
+import { configDefaults, defineConfig, mergeConfig } from 'vitest/config'
 
 export default mergeConfig(
   defineConfig(sharedConfig),
@@ -9,6 +9,7 @@ export default mergeConfig(
     },
     test: {
       setupFiles: ['./vitest.setup.ts'],
+      exclude: [...configDefaults.exclude, '**/*.server.test.ts'],
     },
   })
 )
