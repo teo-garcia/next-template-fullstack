@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { type IncomingMessage, Server, type ServerResponse } from 'node:http'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 
 import { metrics } from '../app/lib/telemetry/metrics'
 import {
@@ -35,6 +35,19 @@ function getRoutes(): ManifestRoute[] {
   }
 }
 
+function isPublicAsset(pathname: string): boolean {
+  try {
+    const root = resolve(process.cwd(), 'public')
+    const file = resolve(root, `.${decodeURIComponent(pathname)}`)
+    return (
+      file.startsWith(root + sep) &&
+      (statSync(file, { throwIfNoEntry: false })?.isFile() ?? false)
+    )
+  } catch {
+    return false
+  }
+}
+
 export function installTelemetry() {
   const originalEmit = Server.prototype.emit
   Server.prototype.emit = function (
@@ -51,7 +64,12 @@ export function installTelemetry() {
       const start = process.hrtime.bigint()
       res.once('finish', () => {
         const pathname = (req.url ?? '').split('?')[0]
-        const route = routePattern(pathname, getRoutes())
+        const route = routePattern(
+          pathname,
+          getRoutes(),
+          res.statusCode,
+          res.statusCode !== 404 && isPublicAsset(pathname)
+        )
         const method = methods.has(req.method ?? '') ? req.method! : 'OTHER'
         const status = String(res.statusCode)
         const duration = Number(process.hrtime.bigint() - start) / 1e9

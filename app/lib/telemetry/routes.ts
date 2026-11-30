@@ -2,10 +2,16 @@ export type ManifestRoute = { page: string; regex: string }
 
 export function routePattern(
   pathname: string,
-  routes: ManifestRoute[]
+  routes: ManifestRoute[],
+  status = 200,
+  publicAsset = false
 ): string {
+  if (pathname.startsWith('/_next/static/')) {
+    return status === 404 ? 'unmatched' : '/_next/static/*'
+  }
+  if (status !== 404 && pathname === '/_next/image') return '/_next/image'
   const match = routes.find((route) => new RegExp(route.regex).test(pathname))
-  if (!match) return 'unmatched'
+  if (!match) return status !== 404 && publicAsset ? '/public/*' : 'unmatched'
   return match.page
     .replace(/\[\[\.\.\.(\w+)\]\]/g, ':$1*')
     .replace(/\[\.\.\.(\w+)\]/g, ':$1*')
