@@ -1,5 +1,8 @@
 import { EventEmitter } from 'node:events'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { Server } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { GET } from '@/api/metrics/route'
 
@@ -80,6 +83,19 @@ describe('server telemetry', () => {
 
   it('records a finished request once, emits structured logs, and excludes scrapes', () => {
     vi.stubEnv('NODE_ENV', 'production')
+    // Give installTelemetry its own build output so the test does not depend
+    // on a local .next directory left behind by an earlier build.
+    const root = mkdtempSync(join(tmpdir(), 'telemetry-'))
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+    mkdirSync(join(root, '.next'))
+    writeFileSync(
+      join(root, '.next', 'routes-manifest.json'),
+      JSON.stringify({
+        staticRoutes: [{ page: '/api/health', regex: '^/api/health(?:/)?$' }],
+        dynamicRoutes: [],
+      })
+    )
+    vi.spyOn(process, 'cwd').mockReturnValue(root)
     const counter = vi.spyOn(metrics.requests, 'inc')
     const histogram = vi.spyOn(metrics.duration, 'observe')
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
