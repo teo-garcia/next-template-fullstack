@@ -50,6 +50,10 @@ The app starts on `http://localhost:3000`.
 
 ---
 
+Run `make help` to list the available shortcuts for the pnpm scripts.
+
+---
+
 ## Scripts
 
 | Command             | Description                             |
