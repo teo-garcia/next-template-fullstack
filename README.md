@@ -109,6 +109,18 @@ preload policy belong to the hosting layer.
 
 ---
 
+## Telemetry
+
+`GET /api/metrics` exposes Prometheus metrics by default; set
+`METRICS_ENABLED=false` to disable it. Responses carry an `x-request-id` header,
+and production requests are logged as JSON.
+
+Set `OTEL_ENABLED=true` to export traces over OTLP/HTTP. `OTEL_SERVICE_NAME`
+defaults to `next-template-fullstack`; `OTEL_EXPORTER_OTLP_ENDPOINT` configures
+the collector base URL (for example, `http://localhost:4318`).
+
+---
+
 ## Shared Configs
 
 | Package                              | Role                |
