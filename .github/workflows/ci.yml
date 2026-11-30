@@ -64,9 +64,10 @@ jobs:
           echo "$!" > "$RUNNER_TEMP/web-conformance.pid"
 
       - name: Shared web conformance
-        uses: teo-garcia/templates/conformance/web@a61b1980d9cbeef0e8bf3d255d7221ca25166810
+        uses: teo-garcia/templates/conformance/web@3fa8cafa49311d462651610cc527e2606da5b0d5
         with:
           base_url: http://127.0.0.1:43117
+          telemetry: true
 
       - name: Upload conformance log
         if: failure()
