@@ -1,0 +1,169 @@
+import { EventEmitter } from 'node:events'
+import { Server } from 'node:http'
+
+import { GET } from '@/api/metrics/route'
+
+import {
+  getRoutes,
+  installTelemetry,
+  isPublicAsset,
+} from '../../../lib/server-telemetry'
+import { metrics } from './metrics'
+import { compileRoutes, requestId, requestPath, routePattern } from './routes'
+
+const originalEmit = Server.prototype.emit
+
+afterEach(() => {
+  Server.prototype.emit = originalEmit
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+describe('server telemetry', () => {
+  it('labels dynamic paths and normalizes request targets', () => {
+    const routes = compileRoutes([
+      { page: '/tasks/[id]', regex: '^/tasks/([^/]+?)(?:/)?$' },
+      { page: '/api/health', regex: '^/api/health(?:/)?$' },
+      { page: '/_not-found', regex: '^/_not-found$' },
+    ])
+    const publicAsset = vi.fn(() => false)
+    expect(routePattern('/tasks/123', routes, 200, publicAsset)).toBe(
+      '/tasks/:id'
+    )
+    expect(publicAsset).not.toHaveBeenCalled()
+    expect(
+      routePattern(requestPath('http://example.test/api/%68ealth?q=1'), routes)
+    ).toBe('/api/health')
+    expect(requestPath('/bad%zz')).toBe('')
+    expect(routePattern('/_not-found', routes, 404)).toBe('unmatched')
+    expect(routePattern('/unknown/', routes, 308)).toBe('redirect')
+    expect(routePattern('/unknown', routes, 404)).toBe('unmatched')
+  })
+
+  it('labels assets and does not treat missing assets as served', () => {
+    expect(routePattern('/_next/static/chunks/example.js', [], 200)).toBe(
+      '/_next/static/*'
+    )
+    expect(routePattern('/_next/static/chunks/missing.js', [], 404)).toBe(
+      'unmatched'
+    )
+    expect(routePattern('/_next/static/missing/', [], 308)).toBe('redirect')
+    expect(routePattern('/mockServiceWorker.js', [], 200, () => true)).toBe(
+      '/public/*'
+    )
+    expect(routePattern('/missing.js', [], 404, () => true)).toBe('unmatched')
+    expect(isPublicAsset('/../package.json')).toBe(false)
+    expect(isPublicAsset('/mockServiceWorker.js')).toBe(true)
+  })
+
+  it('handles a missing manifest', () => {
+    expect(getRoutes('/nonexistent-telemetry-manifest')).toEqual([])
+  })
+
+  it('enables and disables the metrics endpoint', async () => {
+    vi.stubEnv('METRICS_ENABLED', 'false')
+    expect((await GET()).status).toBe(404)
+    vi.stubEnv('METRICS_ENABLED', 'true')
+    const response = await GET()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain(
+      'text/plain; version=0.0.4'
+    )
+    expect(await response.text()).toContain('http_requests_total')
+  })
+
+  it('echoes valid request ids and generates ids for invalid values', () => {
+    expect(requestId('probe-1')).toBe('probe-1')
+    expect(requestId('invalid id')).toMatch(/^[0-9a-f-]{36}$/)
+    expect(requestId(undefined)).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it('records a finished request once, emits structured logs, and excludes scrapes', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const counter = vi.spyOn(metrics.requests, 'inc')
+    const histogram = vi.spyOn(metrics.duration, 'observe')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    installTelemetry()
+    const server = new Server()
+    const response = Object.assign(new EventEmitter(), {
+      setHeader: vi.fn(),
+      statusCode: 200,
+      writableFinished: true,
+    })
+    server.emit(
+      'request',
+      {
+        url: '/api/health',
+        method: 'GET',
+        headers: { 'x-request-id': 'probe-1' },
+      } as never,
+      response as never
+    )
+    response.emit('finish')
+    response.emit('close')
+    expect(response.setHeader).toHaveBeenCalledWith('x-request-id', 'probe-1')
+    expect(counter).toHaveBeenCalledTimes(1)
+    expect(histogram).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      level: 'info',
+      msg: 'request',
+      method: 'GET',
+      route: '/api/health',
+      status: 200,
+      request_id: 'probe-1',
+      duration_ms: expect.any(Number),
+      timestamp: expect.any(String),
+    })
+    const scrape = Object.assign(new EventEmitter(), {
+      setHeader: vi.fn(),
+      statusCode: 200,
+      writableFinished: true,
+    })
+    server.emit(
+      'request',
+      { url: '/api/metrics/?x=1', method: 'GET', headers: {} } as never,
+      scrape as never
+    )
+    scrape.emit('finish')
+    expect(counter).toHaveBeenCalledTimes(1)
+    expect(histogram).toHaveBeenCalledTimes(1)
+  })
+
+  it('records an aborted response once and isolates telemetry errors', () => {
+    const counter = vi.spyOn(metrics.requests, 'inc')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    installTelemetry()
+    const server = new Server()
+    const response = Object.assign(new EventEmitter(), {
+      setHeader: vi.fn(),
+      statusCode: 200,
+      writableFinished: false,
+    })
+    server.emit(
+      'request',
+      { url: '/lost', method: 'GET', headers: {} } as never,
+      response as never
+    )
+    response.emit('close')
+    response.emit('finish')
+    expect(counter).toHaveBeenCalledTimes(1)
+    expect(counter).toHaveBeenCalledWith(
+      expect.objectContaining({ status: '499' })
+    )
+    counter.mockImplementation(() => {
+      throw new Error('metric failure')
+    })
+    const failed = Object.assign(new EventEmitter(), {
+      setHeader: vi.fn(),
+      statusCode: 200,
+      writableFinished: true,
+    })
+    server.emit(
+      'request',
+      { url: '/lost', method: 'GET', headers: {} } as never,
+      failed as never
+    )
+    expect(() => failed.emit('finish')).not.toThrow()
+    expect(error).toHaveBeenCalled()
+  })
+})
