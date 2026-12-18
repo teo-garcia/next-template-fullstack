@@ -108,9 +108,9 @@ The client in `app/lib/api/client.ts` unwraps the success envelope and throws
 `useCreateTask` in `app/lib/hooks/use-tasks.ts` wrap it with TanStack Query.
 There is no authentication.
 
-`x-forwarded-for` is passed through as received. Behind a reverse proxy that appends
-the client address, set `TRUST_PROXY_HOPS=1` in the backend so rate limits follow
-each client; otherwise the backend sees every user as this server.
+`x-forwarded-for` is passed through as received. Behind a reverse proxy that
+appends the client address, set `TRUST_PROXY_HOPS=1` in the backend so rate
+limits follow each client; otherwise the backend sees every user as this server.
 
 ---
 
