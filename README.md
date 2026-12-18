@@ -84,6 +84,36 @@ Run `make help` to list the available shortcuts for the pnpm scripts.
 
 ---
 
+## Connecting a Backend
+
+Any backend template that serves `/api/v1/tasks` can be used (Nest, Spring, Gin,
+FastAPI, ...). Set the server-only `API_BASE_URL` and the browser keeps calling
+same-origin `/api/v1/*`:
+
+```bash
+# in the backend: run it on another port (Nest, Spring and Gin default to 3000)
+PORT=3001 pnpm start        # or the backend's equivalent
+
+# in this app
+API_BASE_URL=http://localhost:3001 pnpm dev
+```
+
+`app/api/v1/[...path]/route.ts` forwards the method, query, body,
+`content-type`, `accept` and `x-request-id` to `API_BASE_URL` at runtime (not a
+build-time rewrite), never forwards cookies, and only targets `API_BASE_URL`. It
+answers with the standard error envelope: `503` when `API_BASE_URL` is unset,
+`502` when the backend is unreachable or redirects, `504` after a 10 s timeout.
+The client in `app/lib/api/client.ts` unwraps the success envelope and throws
+`ApiError` (status, message, field errors, request id); `useTasks` and
+`useCreateTask` in `app/lib/hooks/use-tasks.ts` wrap it with TanStack Query.
+There is no authentication.
+
+`x-forwarded-for` is passed through as received. Behind a reverse proxy that appends
+the client address, set `TRUST_PROXY_HOPS=1` in the backend so rate limits follow
+each client; otherwise the backend sees every user as this server.
+
+---
+
 ## Route States
 
 Next.js App Router conventions own route-state wiring:
