@@ -77,7 +77,7 @@
     "analyze": "ANALYZE=true next build --webpack",
     "api:types": "pnpm dlx openapi-typescript@7.13.0 \"${API_SPEC:-${API_BASE_URL:-http://localhost:3001}/openapi.json}\" -o app/lib/api/schema.d.ts --default-non-nullable=false",
     "build": "next build",
-    "check": "pnpm lint:es:check && pnpm lint:ts && pnpm format:check && pnpm test -- --run && pnpm test:server",
+    "check": "pnpm lint:es:check && pnpm lint:ts && pnpm format:check && pnpm test -- --run",
     "commitlint": "commitlint --edit",
     "coverage": "vitest run --coverage",
     "dev": "next dev --turbopack -p 3000",
@@ -93,7 +93,7 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:ui": "vitest --ui",
-    "test:server": "vitest run --config vitest.server.config.ts"
+    "test:server": "vitest run --project server"
   },
   "type": "module",
   "version": "0.2.0"
