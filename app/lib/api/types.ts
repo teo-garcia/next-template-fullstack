@@ -1,32 +1,24 @@
-export type TaskStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+import type { paths } from './schema'
 
-export type Task = {
-  id: string | number
-  title: string
-  description: string | null
-  // Known values are listed for autocomplete; backends may add more.
-  status: TaskStatus | (string & {})
-  priority: number | string
-  createdAt: string
-  updatedAt: string
-}
+// Every API type is read from the generated schema by path, never by schema
+// name (names differ per backend). Regenerate with `pnpm api:types`.
+type Json<T extends { content: { 'application/json': unknown } }> =
+  T['content']['application/json']
 
-export type TaskList = {
-  data: Task[]
-  meta: { total: number; page: number; pageSize: number }
-}
+type TasksPath = paths['/api/v1/tasks']
+type TaskPath = paths['/api/v1/tasks/{id}']
 
-export type CreateTaskInput = {
-  title: string
-  description?: string | null
-  status?: TaskStatus
-  priority?: number
-}
+export type TaskList = Json<TasksPath['get']['responses'][200]>['data']
 
-export type ListTasksParams = {
-  page?: number
-  pageSize?: number
-  status?: TaskStatus
-}
+export type Task = Json<TaskPath['get']['responses'][200]>['data']
 
-export type ApiFieldError = { field?: string; message: string }
+export type TaskStatus = Task['status']
+
+export type CreateTaskInput = Json<TasksPath['post']['requestBody']>
+
+export type ListTasksParams = NonNullable<
+  TasksPath['get']['parameters']['query']
+>
+
+/** A 422 carries `{ "<field>": ["message", ...] }`. */
+export type FieldErrors = Record<string, string[]>

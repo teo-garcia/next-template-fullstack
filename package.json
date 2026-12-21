@@ -75,6 +75,7 @@
   "private": true,
   "scripts": {
     "analyze": "ANALYZE=true next build --webpack",
+    "api:types": "pnpm dlx openapi-typescript@7.13.0 \"${API_SPEC:-${API_BASE_URL:-http://localhost:3001}/openapi.json}\" -o app/lib/api/schema.d.ts --default-non-nullable=false",
     "build": "next build",
     "check": "pnpm lint:es:check && pnpm lint:ts && pnpm format:check && pnpm test -- --run && pnpm test:server",
     "commitlint": "commitlint --edit",

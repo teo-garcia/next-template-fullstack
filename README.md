@@ -104,13 +104,24 @@ build-time rewrite), never forwards cookies, and only targets `API_BASE_URL`. It
 answers with the standard error envelope: `503` when `API_BASE_URL` is unset,
 `502` when the backend is unreachable or redirects, `504` after a 10 s timeout.
 The client in `app/lib/api/client.ts` unwraps the success envelope and throws
-`ApiError` (status, message, field errors, request id); `useTasks` and
-`useCreateTask` in `app/lib/hooks/use-tasks.ts` wrap it with TanStack Query.
-There is no authentication.
+`ApiError` (status, message, request id and `errors`, a map of field name to
+list of messages, as a 422 sends it); `useTasks` and `useCreateTask` in
+`app/lib/hooks/use-tasks.ts` wrap it with TanStack Query. There is no
+authentication.
 
 `x-forwarded-for` is passed through as received. Behind a reverse proxy that
 appends the client address, set `TRUST_PROXY_HOPS=1` in the backend so rate
 limits follow each client; otherwise the backend sees every user as this server.
+
+The API types in `app/lib/api/schema.d.ts` are generated from the backend's
+OpenAPI document and are never edited by hand. `app/lib/api/types.ts` reads them
+by path, so they work with any backend. After the API changes, regenerate them
+with the backend running (or from a saved file) and commit the result:
+
+```bash
+API_BASE_URL=http://localhost:3001 pnpm api:types
+API_SPEC=./openapi.json pnpm api:types
+```
 
 ---
 

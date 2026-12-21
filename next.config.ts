@@ -8,6 +8,8 @@ const withBundleAnalyzer = bundleAnalyzer({
 })
 
 const nextConfig: NextConfig = {
+  // Renovate handles upgrades, so agents get no upgrade reminders.
+  experimental: { agentUpgrade: false },
   async headers() {
     return [
       {

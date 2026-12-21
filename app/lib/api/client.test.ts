@@ -54,18 +54,18 @@ test('createTask posts JSON and returns the task', async () => {
   expect(received).toEqual({ title: 'a' })
 })
 
-test('error envelopes become ApiError with field errors and request id', async () => {
+test('422 envelopes become ApiError with field errors and request id', async () => {
   stubFetch(() =>
     Response.json(
       {
         success: false,
-        statusCode: 400,
+        statusCode: 422,
         message: 'Validation failed',
-        error: 'Bad Request',
-        errors: [{ field: 'title', message: 'title must not be empty' }],
+        error: 'Unprocessable Entity',
+        errors: { title: ['must not be empty', 'is too short'] },
         meta: { requestId: 'req-9' },
       },
-      { status: 400 }
+      { status: 422 }
     )
   )
 
@@ -73,11 +73,32 @@ test('error envelopes become ApiError with field errors and request id', async (
 
   expect(error).toBeInstanceOf(ApiError)
   expect(error).toMatchObject({
-    status: 400,
+    status: 422,
     message: 'Validation failed',
     requestId: 'req-9',
-    errors: [{ field: 'title', message: 'title must not be empty' }],
+    errors: { title: ['must not be empty', 'is too short'] },
   })
+})
+
+test('malformed field errors become an empty object', async () => {
+  for (const errors of [
+    [{ field: 'title', message: 'x' }],
+    { title: 'must not be empty' },
+    { title: [1] },
+    'nope',
+    null,
+  ]) {
+    stubFetch(() =>
+      Response.json(
+        { success: false, statusCode: 422, message: 'Invalid', errors },
+        { status: 422 }
+      )
+    )
+    await expect(createTask({ title: '' })).rejects.toMatchObject({
+      status: 422,
+      errors: {},
+    })
+  }
 })
 
 test('non-JSON failures and network errors still throw ApiError', async () => {

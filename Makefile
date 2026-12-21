@@ -1,8 +1,11 @@
 .DEFAULT_GOAL := help
-.PHONY: help dev build start check lint-es lint-es-check lint-ts format format-check test test-e2e test-browser coverage analyze
+.PHONY: help api-types dev build start check lint-es lint-es-check lint-ts format format-check test test-e2e test-browser coverage analyze
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "%-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+api-types: ## Regenerate API types (API_SPEC=file.json, or API_BASE_URL)
+	pnpm api:types
 
 dev: ## Start the development server
 	pnpm dev
