@@ -8,7 +8,7 @@ export interface HealthResponse {
 }
 
 const HEALTH_STATUSES = new Set<HealthStatus>(['ok', 'degraded', 'down'])
-const HEALTH_VERSION = '0.1.0'
+const HEALTH_VERSION = '0.2.0'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
