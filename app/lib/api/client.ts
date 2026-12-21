@@ -1,6 +1,6 @@
 import type {
-  ApiFieldError,
   CreateTaskInput,
+  FieldErrors,
   ListTasksParams,
   Task,
   TaskList,
@@ -8,19 +8,19 @@ import type {
 
 export class ApiError extends Error {
   readonly status: number
-  readonly errors: ApiFieldError[]
+  readonly errors: FieldErrors
   readonly requestId: string | undefined
 
   constructor(init: {
     status: number
     message: string
-    errors?: ApiFieldError[]
+    errors?: FieldErrors
     requestId?: string
   }) {
     super(init.message)
     this.name = 'ApiError'
     this.status = init.status
-    this.errors = init.errors ?? []
+    this.errors = init.errors ?? {}
     this.requestId = init.requestId
   }
 }
@@ -28,30 +28,20 @@ export class ApiError extends Error {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const toFieldError = (item: unknown): ApiFieldError | undefined => {
-  if (typeof item === 'string') return { message: item }
-  if (!isRecord(item)) return undefined
-  const field = item.field ?? item.property ?? item.path
-  const message = item.message ?? item.error
-  const text = Array.isArray(message) ? message.join(', ') : message
-  if (typeof text !== 'string') return undefined
-  return typeof field === 'string'
-    ? { field, message: text }
-    : { message: text }
-}
-
-const parseFieldErrors = (errors: unknown): ApiFieldError[] => {
-  if (Array.isArray(errors)) {
-    return errors.map(toFieldError).filter((e) => e !== undefined)
+/** Backends send `{ "<field>": ["message", ...] }`; anything else is `{}`. */
+const parseFieldErrors = (errors: unknown): FieldErrors => {
+  if (!isRecord(errors)) return {}
+  const parsed: FieldErrors = {}
+  for (const [field, messages] of Object.entries(errors)) {
+    if (
+      !Array.isArray(messages) ||
+      !messages.every((m) => typeof m === 'string')
+    ) {
+      return {}
+    }
+    parsed[field] = messages
   }
-  if (isRecord(errors)) {
-    // { field: "message" | ["message"] }
-    return Object.entries(errors).map(([field, message]) => ({
-      field,
-      message: Array.isArray(message) ? message.join(', ') : String(message),
-    }))
-  }
-  return []
+  return parsed
 }
 
 const toApiError = async (response: Response): Promise<ApiError> => {
@@ -81,7 +71,7 @@ const toApiError = async (response: Response): Promise<ApiError> => {
   return new ApiError({
     status: response.status,
     message,
-    errors: isRecord(body) ? parseFieldErrors(body.errors) : [],
+    errors: isRecord(body) ? parseFieldErrors(body.errors) : {},
     requestId,
   })
 }
@@ -89,7 +79,7 @@ const toApiError = async (response: Response): Promise<ApiError> => {
 type RequestOptions = {
   method?: string
   body?: unknown
-  query?: Record<string, string | number | undefined>
+  query?: Record<string, string | number | null | undefined>
   signal?: AbortSignal
 }
 
@@ -100,7 +90,7 @@ export const apiRequest = async <T>(
 ): Promise<T> => {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
-    if (value !== undefined) search.set(key, String(value))
+    if (value != null) search.set(key, String(value))
   }
   const qs = search.size > 0 ? `?${search}` : ''
 
