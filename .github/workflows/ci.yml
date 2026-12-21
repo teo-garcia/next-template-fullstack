@@ -38,11 +38,8 @@ jobs:
       - name: Format check
         run: pnpm format:check
 
-      - name: Coverage
+      - name: Unit and server tests with coverage
         run: pnpm coverage
-
-      - name: Server tests
-        run: pnpm test:server
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v7
