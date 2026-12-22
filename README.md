@@ -156,7 +156,9 @@ preload policy belong to the hosting layer.
 `METRICS_ENABLED=false` to disable it. Responses carry an `x-request-id` header,
 and production requests are logged as JSON. Server instrumentation wraps Node’s
 HTTP request event to observe final response statuses, including aborted
-requests.
+requests. The server passes the same validated or generated ID to the API proxy.
+In development, request lines use the route pattern and omit query strings.
+Search both servers for the ID to follow a proxied request.
 
 Set `OTEL_ENABLED=true` to export traces over OTLP/HTTP. `OTEL_SERVICE_NAME`
 defaults to `next-template-fullstack`; `OTEL_EXPORTER_OTLP_ENDPOINT` configures

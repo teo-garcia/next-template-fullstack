@@ -23,6 +23,78 @@ afterEach(() => {
 })
 
 describe('server telemetry', () => {
+  it('logs one local completion without query strings or unknown paths', () => {
+    vi.spyOn(process, 'cwd').mockReturnValue('/nonexistent-telemetry-manifest')
+    vi.stubEnv('NODE_ENV', 'development')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    installTelemetry()
+    const server = new Server()
+    const res = Object.assign(new EventEmitter(), {
+      setHeader: vi.fn(),
+      statusCode: 404,
+      writableFinished: true,
+    })
+    server.emit(
+      'request',
+      {
+        url: '/private-marker?q=private-marker',
+        method: 'GET',
+        headers: { 'x-request-id': 'probe-1' },
+      } as never,
+      res as never
+    )
+    res.emit('finish')
+    res.emit('close')
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^warn request GET unmatched 404 [0-9.]+ms id=probe-1$/
+      )
+    )
+  })
+
+  it.each([undefined, 'unsafe id'])(
+    'shares a replacement ID with the proxy for %s',
+    (incoming) => {
+      vi.spyOn(process, 'cwd').mockReturnValue(
+        '/nonexistent-telemetry-manifest'
+      )
+      vi.stubEnv('NODE_ENV', 'production')
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      installTelemetry()
+      const server = new Server()
+      const headers = { 'x-request-id': incoming }
+      const response = Object.assign(new EventEmitter(), {
+        setHeader: vi.fn(),
+        statusCode: 422,
+        writableFinished: true,
+      })
+      let forwarded: string | undefined
+      server.once('request', (req) => {
+        forwarded = req.headers['x-request-id'] as string
+      })
+      server.emit(
+        'request',
+        {
+          url: '/api/v1/tasks?marker=private-value',
+          method: 'POST',
+          headers,
+        } as never,
+        response as never
+      )
+      response.emit('finish')
+      expect(forwarded).toMatch(/^[a-f0-9-]{36}$/)
+      expect(response.setHeader).toHaveBeenCalledWith('x-request-id', forwarded)
+      expect(log).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+        level: 'warn',
+        request_id: forwarded,
+        status: 422,
+      })
+      expect(log.mock.calls[0][0]).not.toContain('private-value')
+    }
+  )
+
   it('labels dynamic paths and normalizes request targets', () => {
     const routes = compileRoutes([
       { page: '/tasks/[id]', regex: '^/tasks/([^/]+?)(?:/)?$' },
