@@ -10,6 +10,8 @@ const withBundleAnalyzer = bundleAnalyzer({
 const nextConfig: NextConfig = {
   // Renovate handles upgrades, so agents get no upgrade reminders.
   experimental: { agentUpgrade: false },
+  // The server telemetry hook logs a route pattern instead of the full URL.
+  logging: { incomingRequests: false },
   async headers() {
     return [
       {
