@@ -9,4 +9,5 @@ export default defineConfig([
   ...react,
   nextPlugin.default.configs.recommended,
   ...playwright,
+  { rules: { 'no-console': 'error' } },
 ])

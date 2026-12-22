@@ -4,6 +4,8 @@ import { Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import loglevel from 'loglevel'
+
 import { GET } from '@/api/metrics/route'
 
 import {
@@ -16,17 +18,25 @@ import { compileRoutes, requestId, requestPath, routePattern } from './routes'
 
 const originalEmit = Server.prototype.emit
 
+function captureLog(level: 'info' | 'warn' | 'error') {
+  const output = vi.spyOn(console, level).mockImplementation(() => {})
+  // loglevel binds its output methods when configured.
+  loglevel.getLogger('app').rebuild()
+  return output
+}
+
 afterEach(() => {
   Server.prototype.emit = originalEmit
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
+  loglevel.getLogger('app').rebuild()
 })
 
 describe('server telemetry', () => {
   it('logs one local completion without query strings or unknown paths', () => {
     vi.spyOn(process, 'cwd').mockReturnValue('/nonexistent-telemetry-manifest')
     vi.stubEnv('NODE_ENV', 'development')
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const log = captureLog('warn')
     installTelemetry()
     const server = new Server()
     const res = Object.assign(new EventEmitter(), {
@@ -45,6 +55,12 @@ describe('server telemetry', () => {
     )
     res.emit('finish')
     res.emit('close')
+    server.emit(
+      'request',
+      { url: '/_next/static/missing.js', method: 'GET', headers: {} } as never,
+      res as never
+    )
+    res.emit('finish')
     expect(log).toHaveBeenCalledTimes(1)
     expect(log).toHaveBeenCalledWith(
       expect.stringMatching(
@@ -60,7 +76,7 @@ describe('server telemetry', () => {
         '/nonexistent-telemetry-manifest'
       )
       vi.stubEnv('NODE_ENV', 'production')
-      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      const log = captureLog('warn')
       installTelemetry()
       const server = new Server()
       const headers = { 'x-request-id': incoming }
@@ -94,6 +110,70 @@ describe('server telemetry', () => {
       expect(log.mock.calls[0][0]).not.toContain('private-value')
     }
   )
+
+  it('isolates failed logging for both a 500 and its fallback', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.spyOn(process, 'cwd').mockReturnValue('/nonexistent-telemetry-manifest')
+    const error = captureLog('error').mockImplementation(() => {
+      throw new Error('private-log-marker')
+    })
+    installTelemetry()
+    const server = new Server()
+    const response = Object.assign(new EventEmitter(), {
+      setHeader: vi.fn(),
+      statusCode: 500,
+      writableFinished: true,
+    })
+    server.emit(
+      'request',
+      {
+        url: '/?token=private-query-marker',
+        method: 'GET',
+        headers: {},
+      } as never,
+      response as never
+    )
+    expect(() => response.emit('finish')).not.toThrow()
+    response.emit('close')
+    expect(error).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(error.mock.calls[0][0])).toMatchObject({
+      level: 'error',
+      msg: 'request',
+      status: 500,
+    })
+    expect(JSON.parse(error.mock.calls[1][0])).toMatchObject({
+      msg: 'request_telemetry_failed',
+      request_id: JSON.parse(error.mock.calls[0][0]).request_id,
+    })
+    expect(JSON.stringify(error.mock.calls)).not.toContain('private-')
+  })
+
+  it('retains the validated ID when request setup fails', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const error = captureLog('error')
+    installTelemetry()
+    const server = new Server()
+    const handler = vi.fn()
+    server.once('request', handler)
+    const setHeader = vi.fn(() => {
+      throw new Error('private-header-marker')
+    })
+    const headers = { 'x-request-id': 'private invalid id' }
+    server.emit('request', { headers } as never, { setHeader } as never)
+    expect(handler).toHaveBeenCalledOnce()
+    expect(headers['x-request-id']).toMatch(/^[a-f0-9-]{36}$/)
+    expect(setHeader).toHaveBeenCalledWith(
+      'x-request-id',
+      headers['x-request-id']
+    )
+    expect(error).toHaveBeenCalledOnce()
+    expect(JSON.parse(error.mock.calls[0][0])).toEqual({
+      timestamp: expect.any(String),
+      level: 'error',
+      msg: 'request_telemetry_setup_failed',
+      request_id: headers['x-request-id'],
+    })
+  })
 
   it('labels dynamic paths and normalizes request targets', () => {
     const routes = compileRoutes([
@@ -170,7 +250,7 @@ describe('server telemetry', () => {
     vi.spyOn(process, 'cwd').mockReturnValue(root)
     const counter = vi.spyOn(metrics.requests, 'inc')
     const histogram = vi.spyOn(metrics.duration, 'observe')
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const log = captureLog('info')
     installTelemetry()
     const server = new Server()
     const response = Object.assign(new EventEmitter(), {
@@ -192,7 +272,8 @@ describe('server telemetry', () => {
     expect(response.setHeader).toHaveBeenCalledWith('x-request-id', 'probe-1')
     expect(counter).toHaveBeenCalledTimes(1)
     expect(histogram).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+    expect(log).toHaveBeenCalledOnce()
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual({
       level: 'info',
       msg: 'request',
       method: 'GET',
@@ -219,7 +300,10 @@ describe('server telemetry', () => {
 
   it('records an aborted response once and isolates telemetry errors', () => {
     const counter = vi.spyOn(metrics.requests, 'inc')
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubEnv('NODE_ENV', 'production')
+    const warn = captureLog('warn')
+    const error = captureLog('error')
+    const info = captureLog('info')
     installTelemetry()
     const server = new Server()
     const response = Object.assign(new EventEmitter(), {
@@ -238,8 +322,14 @@ describe('server telemetry', () => {
     expect(counter).toHaveBeenCalledWith(
       expect.objectContaining({ status: '499' })
     )
+    expect(warn).toHaveBeenCalledOnce()
+    expect(JSON.parse(warn.mock.calls[0][0])).toMatchObject({
+      level: 'warn',
+      msg: 'request',
+      status: 499,
+    })
     counter.mockImplementation(() => {
-      throw new Error('metric failure')
+      throw new Error('private-metric-marker')
     })
     const failed = Object.assign(new EventEmitter(), {
       setHeader: vi.fn(),
@@ -252,6 +342,21 @@ describe('server telemetry', () => {
       failed as never
     )
     expect(() => failed.emit('finish')).not.toThrow()
-    expect(error).toHaveBeenCalled()
+    const responseId = failed.setHeader.mock.calls[0][1]
+    expect(responseId).toMatch(/^[a-f0-9-]{36}$/)
+    expect(info).toHaveBeenCalledOnce()
+    expect(JSON.parse(info.mock.calls[0][0])).toMatchObject({
+      msg: 'request',
+      status: 200,
+      request_id: responseId,
+    })
+    expect(error).toHaveBeenCalledOnce()
+    expect(String(error.mock.calls[0])).not.toContain('private-metric-marker')
+    expect(JSON.parse(error.mock.calls[0][0])).toEqual({
+      timestamp: expect.any(String),
+      level: 'error',
+      msg: 'request_telemetry_failed',
+      request_id: responseId,
+    })
   })
 })

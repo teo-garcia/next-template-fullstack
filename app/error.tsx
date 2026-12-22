@@ -6,6 +6,7 @@ import {
   RouteState,
   RouteStateButton,
 } from './components/route-state/route-state'
+import { reportFailure } from './lib/report-failure'
 import { siteMetadata } from './lib/seo'
 
 export interface ErrorProps {
@@ -17,7 +18,7 @@ const ErrorPage = (properties: ErrorProps) => {
   const { error, reset } = properties
 
   useEffect(() => {
-    console.error(error)
+    void reportFailure('route_render_failed')
   }, [error])
 
   return (

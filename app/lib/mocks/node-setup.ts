@@ -1,4 +1,5 @@
-import { env, isProduction } from '../env'
+import { isProduction } from '../env'
+import { logFailure } from '../logger'
 import { server } from './node'
 
 export const setupMSWNode = () => {
@@ -9,10 +10,8 @@ export const setupMSWNode = () => {
   try {
     server.listen({ onUnhandledRequest: 'bypass' })
     return server
-  } catch (error) {
-    console.error('Failed to start MSW Node server:', error, {
-      env: env.nodeEnv,
-    })
+  } catch {
+    logFailure('msw_node_start_failed')
     return null
   }
 }
@@ -20,15 +19,15 @@ export const setupMSWNode = () => {
 export const cleanupMSWNode = () => {
   try {
     server.resetHandlers()
-  } catch (error) {
-    console.error('Failed to cleanup MSW Node server:', error)
+  } catch {
+    logFailure('msw_node_cleanup_failed')
   }
 }
 
 export const stopMSWNode = () => {
   try {
     server.close()
-  } catch (error) {
-    console.error('Failed to stop MSW Node server:', error)
+  } catch {
+    logFailure('msw_node_stop_failed')
   }
 }
