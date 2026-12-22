@@ -6,6 +6,7 @@ import {
   RouteState,
   RouteStateButton,
 } from './components/route-state/route-state'
+import { reportFailure } from './lib/report-failure'
 import { siteMetadata } from './lib/seo'
 
 export interface GlobalErrorProperties {
@@ -17,7 +18,7 @@ const GlobalErrorBoundary = (properties: GlobalErrorProperties) => {
   const { error, reset } = properties
 
   useEffect(() => {
-    console.error(error)
+    void reportFailure('app_render_failed')
   }, [error])
 
   return (

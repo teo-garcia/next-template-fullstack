@@ -1,3 +1,5 @@
+import { reportFailure } from './app/lib/report-failure'
+
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
   if (process.env.OTEL_ENABLED === 'true') {
@@ -13,14 +15,14 @@ export async function register() {
         instrumentations: [new HttpInstrumentation()],
       })
       sdk.start()
-    } catch (error) {
-      console.error('OpenTelemetry setup failed', error)
+    } catch {
+      await reportFailure('otel_setup_failed')
     }
   }
   try {
     const { installTelemetry } = await import('./lib/server-telemetry')
     installTelemetry()
-  } catch (error) {
-    console.error('Request telemetry setup failed', error)
+  } catch {
+    await reportFailure('request_telemetry_setup_failed')
   }
 }

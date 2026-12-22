@@ -4,6 +4,7 @@ import { join, resolve, sep } from 'node:path'
 
 import { getRouteRegex } from 'next/dist/shared/lib/router/utils/route-regex'
 
+import { logFailure, logRequest } from '../app/lib/logger'
 import { metrics } from '../app/lib/telemetry/metrics'
 import {
   type CompiledRoute,
@@ -88,11 +89,13 @@ export function installTelemetry() {
     ...args: unknown[]
   ): boolean {
     if (event === 'request') {
+      let setupId: string | undefined
       try {
         const req = args[0] as IncomingMessage
         const res = args[1] as ServerResponse
         const header = req.headers['x-request-id']
         const id = requestId(typeof header === 'string' ? header : undefined)
+        setupId = id
         // Route handlers and the backend must see the same ID as this response.
         req.headers['x-request-id'] = id
         res.setHeader('x-request-id', id)
@@ -115,43 +118,36 @@ export function installTelemetry() {
             const duration = Number(process.hrtime.bigint() - start) / 1e9
             if (!/^\/api\/metrics\/?$/.test(pathname)) {
               const labels = { method, route, status }
-              metrics.requests.inc(labels)
-              metrics.duration.observe(labels, duration)
+              try {
+                metrics.requests.inc(labels)
+                metrics.duration.observe(labels, duration)
+              } catch {
+                logFailure('request_telemetry_failed', id)
+              }
             }
-            const level =
-              statusCode >= 500 ? 'error' : statusCode >= 400 ? 'warn' : 'info'
-            const durationMs = Math.round(duration * 100_000) / 100
-            if (process.env.NODE_ENV === 'production') {
-              console.log(
-                JSON.stringify({
-                  timestamp: new Date().toISOString(),
-                  level,
-                  msg: 'request',
-                  method,
-                  route,
-                  status: statusCode,
-                  duration_ms: durationMs,
-                  request_id: id,
-                })
-              )
-            } else if (
-              process.env.NODE_ENV === 'development' &&
-              !pathname.startsWith('/_next/')
+            if (
+              process.env.NODE_ENV === 'production' ||
+              (process.env.NODE_ENV === 'development' &&
+                !pathname.startsWith('/_next/'))
             ) {
-              console.log(
-                `${level} request ${method} ${route} ${statusCode} ${durationMs}ms id=${id}`
-              )
+              logRequest({
+                method,
+                route,
+                status: statusCode,
+                durationMs: Math.round(duration * 100_000) / 100,
+                id,
+              })
             }
-          } catch (error) {
-            console.error('Request telemetry failed', error)
+          } catch {
+            logFailure('request_telemetry_failed', id)
           }
         }
         res.once('finish', () => complete(false))
         res.once('close', () => {
           if (!res.writableFinished) complete(true)
         })
-      } catch (error) {
-        console.error('Request telemetry setup failed', error)
+      } catch {
+        logFailure('request_telemetry_setup_failed', setupId)
       }
     }
     return Reflect.apply(originalEmit, this, [event, ...args])

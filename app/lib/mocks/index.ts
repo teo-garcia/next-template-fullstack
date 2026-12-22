@@ -1,3 +1,5 @@
+import { reportFailure } from '../report-failure'
+
 let workerStartPromise: Promise<void> | undefined
 
 const startMSWBrowser = async () => {
@@ -15,9 +17,9 @@ export const setupMSWBrowser = () => {
     return Promise.resolve()
   }
 
-  workerStartPromise ??= startMSWBrowser().catch((error: unknown) => {
+  workerStartPromise ??= startMSWBrowser().catch(() => {
     workerStartPromise = undefined
-    console.error('Failed to start MSW:', error)
+    return reportFailure('msw_browser_start_failed')
   })
 
   return workerStartPromise
