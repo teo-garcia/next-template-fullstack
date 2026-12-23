@@ -11,8 +11,7 @@ testing**
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
 
-Part of the [@teo-garcia/templates](https://github.com/teo-garcia/templates)
-ecosystem
+Part of the [@teo-garcia/stack](https://github.com/teo-garcia/stack) ecosystem
 
 </div>
 
@@ -182,9 +181,7 @@ the collector base URL (for example, `http://localhost:4318`).
 | Template                          | Description                 |
 | --------------------------------- | --------------------------- |
 | `react-router-template-fullstack` | React Router full-stack app |
-| `expo-template-mobile`            | Expo mobile app             |
 | `nest-template-monolith`          | NestJS backend              |
-| `nest-template-microservice`      | NestJS microservice         |
 | `fastapi-template-monolith`       | FastAPI backend             |
 
 ---

@@ -12,7 +12,7 @@ jobs:
     name: Verify production image
     permissions:
       contents: read
-    uses: teo-garcia/templates/.github/workflows/reusable-container-verification.yml@e0aa52f1d25edeac907bf1dcf2243af4d958e5e0 # delivery-v0.2.0
+    uses: teo-garcia/stack/.github/workflows/reusable-container-verification.yml@e0aa52f1d25edeac907bf1dcf2243af4d958e5e0 # delivery-v0.2.0
 
   publish:
     name: Publish production image
@@ -22,5 +22,5 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    uses: teo-garcia/templates/.github/workflows/reusable-container-release.yml@e0aa52f1d25edeac907bf1dcf2243af4d958e5e0 # delivery-v0.2.0
+    uses: teo-garcia/stack/.github/workflows/reusable-container-release.yml@e0aa52f1d25edeac907bf1dcf2243af4d958e5e0 # delivery-v0.2.0
 
