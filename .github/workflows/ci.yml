@@ -26,9 +26,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
-
       - name: Lint
         run: pnpm lint:es:check
 
@@ -37,6 +34,9 @@ jobs:
 
       - name: Format check
         run: pnpm format:check
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Unit and server tests with coverage
         run: pnpm coverage
