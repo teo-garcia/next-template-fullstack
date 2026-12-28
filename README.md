@@ -47,6 +47,32 @@ pnpm dev
 
 The app starts on `http://localhost:3000`.
 
+### Development with Docker Compose
+
+Run `docker compose up --build` to start just the app. The home page and
+`/api/health` work without a backend.
+
+Use `APP_PORT=3100 docker compose up --build` to open the app at
+`http://localhost:3100`. Compose uses `APP_PORT`, then `PORT`, then 3000. The
+container listens on 3000. With a numeric host port, `NEXT_PUBLIC_URL` defaults
+to `http://localhost:<port>`. To bind to loopback, set the matching public URL
+explicitly.
+
+```bash
+APP_PORT=127.0.0.1:3100 NEXT_PUBLIC_URL=http://127.0.0.1:3100 docker compose up --build
+```
+
+For API forwarding, set `API_BASE_URL` to an address reachable from the
+container. For example, use `http://host.docker.internal:3001` for a host
+backend on Docker Desktop. Inside the container, `localhost` points to the app
+itself. Run `docker compose up` again after changing these settings.
+
+**Upgrading an older copy?** If the old PostgreSQL and Redis services are still
+running and unused, run `docker compose down` with the old file before
+upgrading. This keeps the named volumes. To use the `PORT` fallback, comment out
+the old `APP_PORT` default in `.env`. For an automatic public URL with a numeric
+port, comment out the old `NEXT_PUBLIC_URL` default.
+
 ---
 
 Run `make help` to list the available shortcuts for the pnpm scripts.

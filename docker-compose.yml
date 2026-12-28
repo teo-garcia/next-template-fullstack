@@ -3,65 +3,14 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.dev
-    container_name: next_app
     restart: unless-stopped
     environment:
       NODE_ENV: development
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/postgres?schema=public
+      API_BASE_URL: "${API_BASE_URL:-}"
+      NEXT_PUBLIC_URL: "${NEXT_PUBLIC_URL:-http://localhost:${APP_PORT:-${PORT:-3000}}}"
     ports:
-      - "${PORT:-3000}:3000"
+      - "${APP_PORT:-${PORT:-3000}}:3000"
     volumes:
       - ./app:/app/app
       - ./public:/app/public
       - ./next.config.ts:/app/next.config.ts
-    depends_on:
-      db:
-        condition: service_healthy
-    networks:
-      - next-network
-
-  db:
-    image: postgres:18-alpine
-    container_name: next_db
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${DATABASE_USER:-postgres}
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-postgres}
-      POSTGRES_DB: ${DATABASE_NAME:-postgres}
-    ports:
-      - "${DATABASE_PORT:-5432}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-postgres}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    networks:
-      - next-network
-
-  redis:
-    image: redis:8-alpine
-    container_name: next_redis
-    restart: unless-stopped
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 5s
-    networks:
-      - next-network
-
-volumes:
-  postgres_data:
-  redis_data:
-
-networks:
-  next-network:
-    driver: bridge
