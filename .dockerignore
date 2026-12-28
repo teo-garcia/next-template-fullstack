@@ -34,6 +34,9 @@ e2e
 .env
 .env.*
 !.env.example
+.vercel*
+vercel.json
+vercel.ts
 
 logs
 *.log

@@ -9,5 +9,6 @@ export default defineConfig([
   ...react,
   nextPlugin.default.configs.recommended,
   ...playwright,
+  { ignores: ['.vercel*', 'vercel.ts'] },
   { rules: { 'no-console': 'error' } },
 ])
